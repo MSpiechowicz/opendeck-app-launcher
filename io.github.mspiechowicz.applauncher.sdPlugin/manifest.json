@@ -1,5 +1,5 @@
 {
-  "Name": "AppLauncher",
+  "Name": "App Launcher",
   "Description": "Launch any installed app or Steam game from an OpenDeck key, with sharp icons: the SVG or largest PNG of your icon theme, Steam library art for games, a border in the app's own colour and a launch animation. Searchable app picker. Linux, zero dependencies.",
   "Author": "frogius",
   "Version": "1.0.1",
@@ -7,8 +7,11 @@
   "Category": "App Launcher",
   "CategoryIcon": "icon",
   "SDKVersion": 2,
-  "CodePath": "run.sh",
-  "CodePathLin": "run.sh",
+  "CodePaths": {
+    "x86_64-unknown-linux-gnu": "x86_64-unknown-linux-gnu/bin/applauncher",
+    "aarch64-unknown-linux-gnu": "aarch64-unknown-linux-gnu/bin/applauncher"
+  },
+  "CodePathLin": "x86_64-unknown-linux-gnu/bin/applauncher",
   "Software": {
     "MinimumVersion": "6.0"
   },
