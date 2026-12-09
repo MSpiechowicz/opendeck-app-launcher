@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>App Launcher</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 10px 12px; font: 13px/1.4 system-ui, sans-serif; color: #e8eaed; background: transparent; }
+  .lbl { color: #9aa0a6; margin: 12px 0 6px; }
+  .top { display: flex; gap: 12px; align-items: center; }
+  .top img { width: 96px; height: 96px; border-radius: 10px; flex: 0 0 auto; background: #0d1117; }
+  .top .meta { min-width: 0; }
+  .top .name { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top .info { color: #9aa0a6; font-size: 12px; }
+  input[type=text] { box-sizing: border-box; width: 100%; background: #1b1d22; color: #e8eaed; border: 1px solid #3a3f4b; border-radius: 6px; padding: 6px 8px; font: inherit; }
+  input:focus { outline: none; border-color: #4cc2ff; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; }
+  .seg button, .btn { border: 1px solid #3a3f4b; background: #23262e; color: #e8eaed; border-radius: 6px; padding: 5px 4px; cursor: pointer; font: inherit; }
+  .seg button:hover, .btn:hover { border-color: #4cc2ff; }
+  .seg button.on { background: #4cc2ff; color: #0d1117; border-color: #4cc2ff; font-weight: 700; }
+  .tabs { margin-top: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
+  .app { border: 2px solid transparent; background: #1b1d22; border-radius: 9px; padding: 6px 3px 4px; cursor: pointer; text-align: center; color: #c5c9cf; font: inherit; font-size: 11px; line-height: 1.2; }
+  .app:hover { border-color: #3a3f4b; }
+  .app.on { border-color: #4cc2ff; color: #e8eaed; }
+  .app img, .app .ph { width: 40px; height: 40px; object-fit: contain; display: block; margin: 0 auto 4px; }
+  .app .ph { border-radius: 50%; background: #2a2e36; line-height: 40px; font-weight: 800; font-size: 18px; color: #e8eaed; }
+  .app span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+  .empty { grid-column: 1 / -1; color: #7d838b; padding: 14px 4px; text-align: center; }
+  .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .hint { color: #7d838b; font-size: 12px; margin-top: 6px; }
+  details { margin-top: 14px; }
+  summary { color: #9aa0a6; cursor: pointer; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row .btn { flex: 0 0 auto; padding: 5px 10px; }
+  .warn { color: #ffb74d; font-size: 12px; min-height: 1em; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <img id="pv" alt="" />
+    <div class="meta">
+      <div class="name" id="pvName">Loading apps…</div>
+      <div class="info" id="pvInfo"></div>
+      <button class="btn" id="test" style="margin-top:6px;padding:4px 10px">Launch now</button>
+    </div>
+  </div>
+
+  <div class="lbl">Application</div>
+  <input type="text" id="q" placeholder="Search apps…" autocomplete="off" />
+  <div class="seg tabs" id="tabs">
+    <button data-t="all" class="on">All</button><button data-t="apps">Apps</button><button data-t="games">Games</button>
+  </div>
+  <div class="grid" id="grid"><div class="empty">Loading…</div></div>
+
+  <div id="gameBox" hidden>
+    <div class="lbl">Game art</div>
+    <div class="seg" id="art"><button data-v="banner">Banner + logo</button><button data-v="cover">Box cover</button></div>
+  </div>
+
+  <div class="lbl">Name</div>
+  <label class="check"><input type="checkbox" id="showName" /> Show the name on the key</label>
+  <input type="text" id="name" maxlength="40" placeholder="Custom name (optional)" style="margin-top:6px" />
+
+  <details id="adv">
+    <summary>Advanced</summary>
+    <div class="lbl">Extra arguments</div>
+    <input type="text" id="args" placeholder="e.g. --private-window" />
+    <div class="hint">Added after the app's own command.</div>
+    <div class="lbl">Custom icon</div>
+    <div class="row">
+      <input type="file" id="file" accept="image/png,image/jpeg,image/svg+xml" style="flex:1;min-width:0" />
+      <button class="btn" id="clearIcon">Use app icon</button>
+    </div>
+    <div class="warn" id="warn"></div>
+  </details>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let ws = null, uuid = "", action = "";
+let apps = [], tab = "all";
+let cfg = { app: "", showName: true, name: "", art: "banner", args: "", customIcon: "" };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function sendToPlugin(payload) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "sendToPlugin", action, context: uuid, payload }));
+}
+let timer = 0;
+function push(delay = 0, extra = {}) {
+  clearTimeout(timer);
+  const { customIcon, ...rest } = cfg; // the icon is sent only when it changes
+  timer = setTimeout(() => sendToPlugin({ type: "config", ...rest, ...extra }), delay);
+}
+
+function drawGrid() {
+  const q = $("q").value.trim().toLowerCase();
+  const list = apps.filter((a) => (tab === "all" || (tab === "games") === a.game) && (!q || a.name.toLowerCase().includes(q) || a.id.toLowerCase().includes(q) || (a.keywords || "").includes(q)));
+  // names that match come first, then keyword-only matches
+  if (q) list.sort((x, y) => !x.name.toLowerCase().includes(q) - !y.name.toLowerCase().includes(q));
+  $("grid").innerHTML = list.length
+    ? list.map((a) => `<button class="app${a.id === cfg.app ? " on" : ""}" data-id="${esc(a.id)}" title="${esc(a.name)}">` +
+        (a.thumb ? `<img src="${a.thumb}" alt="" loading="lazy" />` : `<div class="ph">${esc(a.name[0] || "?")}</div>`) +
+        `<span>${esc(a.name)}</span></button>`).join("")
+    : `<div class="empty">${apps.length ? "No app matches." : "Loading…"}</div>`;
+}
+function show() {
+  $("showName").checked = cfg.showName !== false;
+  if (document.activeElement !== $("name")) $("name").value = cfg.name || "";
+  if (document.activeElement !== $("args")) $("args").value = cfg.args || "";
+  const a = apps.find((x) => x.id === cfg.app);
+  $("gameBox").hidden = !(a && a.game);
+  for (const b of $("art").children) b.classList.toggle("on", b.dataset.v === (cfg.art || "banner"));
+  $("art").querySelector('[data-v="cover"]').disabled = !(a && a.art.includes("cover"));
+  $("name").placeholder = a ? `Custom name (default: ${a.name})` : "Custom name (optional)";
+  $("test").disabled = !cfg.app;
+  for (const b of $("grid").children) if (b.dataset) b.classList.toggle("on", b.dataset.id === cfg.app);
+}
+
+$("q").addEventListener("input", drawGrid);
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  tab = b.dataset.t;
+  for (const x of $("tabs").children) x.classList.toggle("on", x === b);
+  drawGrid();
+});
+$("grid").addEventListener("click", (e) => {
+  const b = e.target.closest(".app"); if (!b) return;
+  if (cfg.app !== b.dataset.id) { cfg.app = b.dataset.id; cfg.customIcon = ""; cfg.name = ""; }
+  show();
+  push();
+});
+$("art").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || b.disabled) return;
+  cfg.art = b.dataset.v; show(); push();
+});
+$("showName").addEventListener("change", () => { cfg.showName = $("showName").checked; push(); });
+$("name").addEventListener("input", () => { cfg.name = $("name").value; push(400); });
+$("args").addEventListener("input", () => { cfg.args = $("args").value; push(400); });
+$("test").addEventListener("click", () => sendToPlugin({ type: "launch" }));
+$("clearIcon").addEventListener("click", () => { cfg.customIcon = ""; $("file").value = ""; $("warn").textContent = ""; push(0, { customIcon: "" }); });
+$("file").addEventListener("change", () => {
+  const f = $("file").files[0]; if (!f) return;
+  if (f.size > 400 * 1024) { $("warn").textContent = "That image is over 400 KB: pick a smaller one."; return; }
+  const r = new FileReader();
+  r.onload = () => { cfg.customIcon = r.result; $("warn").textContent = ""; push(0, { customIcon: r.result }); };
+  r.readAsDataURL(f);
+});
+
+function apply(s) {
+  if (!s) return;
+  cfg = {
+    app: typeof s.app === "string" ? s.app : "",
+    showName: s.showName !== false,
+    name: typeof s.name === "string" ? s.name : "",
+    art: s.art === "cover" ? "cover" : "banner",
+    args: typeof s.args === "string" ? s.args : "",
+    customIcon: typeof s.customIcon === "string" ? s.customIcon : "",
+  };
+  show();
+}
+
+function onPlugin(p) {
+  if (p.type === "apps") {
+    apps = p.apps || [];
+    apply(p.settings);
+    drawGrid();
+    show();
+    const sel = $("grid").querySelector(".app.on");
+    if (sel) sel.scrollIntoView({ block: "nearest" });
+  } else if (p.type === "preview") {
+    $("pv").src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(p.svg)));
+    const a = apps.find((x) => x.id === cfg.app);
+    $("pvName").textContent = cfg.app ? cfg.name || (a ? a.name : cfg.app) : "No app chosen";
+    $("pvInfo").textContent = cfg.app ? p.info || "" : "Pick one below.";
+  }
+}
+
+// Entry point called by OpenDeck / Stream Deck.
+function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, inActionInfo) {
+  uuid = inUUID;
+  let info = {};
+  try { info = typeof inActionInfo === "string" ? JSON.parse(inActionInfo) : inActionInfo || {}; } catch {}
+  action = info.action;
+  apply(info.payload && info.payload.settings);
+  ws = new WebSocket("ws://127.0.0.1:" + inPort);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: inRegisterEvent, uuid: inUUID }));
+    sendToPlugin({ type: "getApps" });
+  };
+  ws.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.event === "sendToPropertyInspector" && m.payload) onPlugin(m.payload);
+    else if (m.event === "didReceiveSettings") { apply(m.payload && m.payload.settings); }
+  };
+}
+show();
+</script>
+</body>
+</html>

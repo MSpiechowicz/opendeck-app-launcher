@@ -1,0 +1,70 @@
+# Every push to main that changes the plugin builds a new release automatically:
+#   1. pick the next version (tools/next-version.py, Conventional Commits),
+#   2. write it into manifest.json and commit that back to main,
+#   3. build the zip and publish it as a GitHub Release (tag v<version>).
+# OpenDeck's plugin store installs the .zip from the latest release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "*.sdPlugin/**"
+      - "build-zip.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Work out the next version
+        id: version
+        run: echo "version=$(python3 tools/next-version.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Write the version into manifest.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os
+          path = glob.glob("*.sdPlugin/manifest.json")[0]
+          data = json.load(open(path))
+          data["Version"] = os.environ["VERSION"]
+          with open(path, "w") as fh:
+              json.dump(data, fh, indent=2, ensure_ascii=False)
+              fh.write("\n")
+          PY
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "chore(release): v$VERSION [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: Build the zip
+        id: build
+        run: |
+          ./build-zip.sh
+          echo "zip=$(ls dist/*.zip)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ZIP: ${{ steps.build.outputs.zip }}
+        run: |
+          gh release create "v$VERSION" "$ZIP" \
+            --target "$(git rev-parse HEAD)" \
+            --title "v$VERSION" \
+            --generate-notes

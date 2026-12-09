@@ -1,0 +1,42 @@
+{
+  "Name": "AppLauncher",
+  "Description": "Launch any installed app or Steam game from an OpenDeck key, with sharp icons: the SVG or largest PNG of your icon theme, Steam library art for games, a border in the app's own colour and a launch animation. Searchable app picker. Linux, zero dependencies.",
+  "Author": "frogius",
+  "Version": "1.0.0",
+  "Icon": "icon",
+  "Category": "App Launcher",
+  "CategoryIcon": "icon",
+  "SDKVersion": 2,
+  "CodePath": "run.sh",
+  "CodePathLin": "run.sh",
+  "Software": {
+    "MinimumVersion": "6.0"
+  },
+  "OS": [
+    {
+      "Platform": "linux",
+      "MinimumVersion": "0"
+    }
+  ],
+  "Actions": [
+    {
+      "Name": "Launch App",
+      "UUID": "io.github.mspiechowicz.applauncher.launch",
+      "Icon": "icons/launch",
+      "Tooltip": "Press to start the chosen app. Pick the app in the settings panel.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "icons/key-launch",
+          "Title": "",
+          "ShowTitle": false
+        }
+      ],
+      "PropertyInspectorPath": "pi/inspector.html"
+    }
+  ]
+}
