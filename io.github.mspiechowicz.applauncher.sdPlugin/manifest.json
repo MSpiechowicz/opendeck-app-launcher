@@ -2,7 +2,7 @@
   "Name": "AppLauncher",
   "Description": "Launch any installed app or Steam game from an OpenDeck key, with sharp icons: the SVG or largest PNG of your icon theme, Steam library art for games, a border in the app's own colour and a launch animation. Searchable app picker. Linux, zero dependencies.",
   "Author": "frogius",
-  "Version": "1.0.0",
+  "Version": "1.0.1",
   "Icon": "icon",
   "Category": "App Launcher",
   "CategoryIcon": "icon",
