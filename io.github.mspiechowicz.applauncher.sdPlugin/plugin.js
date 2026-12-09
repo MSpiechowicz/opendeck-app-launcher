@@ -8,7 +8,7 @@
 const { listApps, findApp, appVisual, appsForPicker, fileUri } = require("./apps.js");
 const { renderKey, gameArt, GAME_DEFS, LAUNCH_MS, TILE } = require("./render.js");
 const { launch } = require("./launch.js");
-const { raise } = require("./focus.js");
+const { raise, isRunning } = require("./focus.js");
 const raster = require("./raster.js");
 
 // ---------- CLI args (-port N -pluginUUID U -registerEvent E -info {...}) ----------
@@ -18,7 +18,7 @@ const log = (...m) => console.error("[applauncher]", ...m);
 
 const TICK_MS = 66;            // ~15 fps while a launch animation runs
 const DEBOUNCE_MS = 700;       // a second press this soon is ignored (no double launch)
-const DEFAULTS = { app: "", appName: "", showName: true, name: "", art: "banner", args: "", customIcon: "" };
+const DEFAULTS = { app: "", appName: "", showName: true, name: "", art: "banner", args: "", customIcon: "", newInstance: false };
 const MAX_ICON = 400 * 1024;   // custom icon upload limit (stored in the key's settings)
 
 // ---------- key model (what the renderer draws) ----------
@@ -96,6 +96,13 @@ class Key {
     this.animAt = now;
     this.failed = false;
     if (m.kind === "missing") { this.failed = true; return; }
+    // Already open? Switch to it instead of starting another copy: apps like Chrome web
+    // apps (PWAs) or Firefox open a new window on every launch. KDE only; elsewhere we
+    // can't see other apps' windows and always launch.
+    if (!this.settings.newInstance && (await isRunning(m.app).catch(() => false))) {
+      raise(m.app).catch(() => {});
+      return;
+    }
     // KDE: bring its window up (Wayland won't let the app raise itself); runs alongside the launch
     raise(m.app).catch(() => {});
     const ok = await launch(m.app, this.settings.args);
@@ -132,6 +139,7 @@ function applyConfig(k, p) {
   if (typeof p.name === "string") s.name = p.name.trim().slice(0, 40);
   if (p.art === "banner" || p.art === "cover") s.art = p.art;
   if (typeof p.args === "string") s.args = p.args.slice(0, 500);
+  if (typeof p.newInstance === "boolean") s.newInstance = p.newInstance;
   if (typeof p.customIcon === "string") {
     s.customIcon = /^data:image\/(png|jpeg|svg\+xml);base64,/.test(p.customIcon) && p.customIcon.length <= MAX_ICON * 1.4 ? p.customIcon : "";
   }

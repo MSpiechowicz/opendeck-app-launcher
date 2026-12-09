@@ -29,8 +29,11 @@ function matchers(app) {
   const ids = new Set();
   const add = (v) => { if (v) ids.add(String(v).toLowerCase()); };
   add(app.id); add(app.id.split(".").pop()); add(app.wmClass);
+  // The program name helps for apps whose window class is just the binary, but not for
+  // browser web apps (PWAs): there it would match the browser's own windows.
   const bin = (app.exec || "").trim().split(/\s+/)[0];
-  if (bin && !["env", "flatpak", "sh", "bash", "steam"].includes(path.basename(bin))) add(path.basename(bin));
+  const webApp = /\s--app(-id)?[= ]/.test(" " + (app.exec || ""));
+  if (bin && !webApp && !app.wmClass && !["env", "flatpak", "sh", "bash", "steam"].includes(path.basename(bin))) add(path.basename(bin));
   if (app.steamId) add("steam_app_" + app.steamId);
   return [...ids];
 }
@@ -45,7 +48,9 @@ const ours = (w) => w && w.normalWindow !== false && [w.resourceClass, w.resourc
 const focus = (w) => { w.minimized = false; if ("activeWindow" in ws) ws.activeWindow = w; else ws.activeClient = w; };
 // An existing window comes up at once (Discord in the tray, a minimised Steam)...
 const found = list().filter(ours);
-if (found.length) focus(found[found.length - 1]);
+const exact = found.filter((w) => w.desktopFileName && String(w.desktopFileName).toLowerCase().replace(/\.desktop$/, "") === ids[0]);
+const pick = (exact.length ? exact : found);
+if (pick.length) focus(pick[pick.length - 1]);
 // ...and a window that opens in the next moment (new Firefox window, a game) wins.
 let done = false;
 const sig = ws.windowAdded || ws.clientAdded;
@@ -54,6 +59,27 @@ const t = new QTimer(); t.singleShot = true; t.interval = ${WAIT_MS};
 t.timeout.connect(() => { done = true; });
 t.start();
 `;
+}
+
+// Is a window of this app open right now? Asks KWin's window search (the krunner
+// "Windows" runner) for each name, then confirms every hit with getWindowInfo, since the
+// search is fuzzy (it also matches captions, e.g. a browser tab titled "Discord").
+async function isRunning(app) {
+  if (!isKde() || !GDBUS) return false;
+  const ids = matchers(app);
+  const seen = new Set();
+  for (const q of ids) {
+    const out = await gdbus(["--object-path", "/WindowsRunner", "--method", "org.kde.krunner1.Match", q]);
+    for (const m of (out || "").matchAll(/'\d+_(\{[0-9a-fA-F-]+\})'/g)) {
+      if (seen.has(m[1])) continue;
+      seen.add(m[1]);
+      const info = await gdbus(["--object-path", "/KWin", "--method", "org.kde.KWin.getWindowInfo", m[1]]);
+      if (!info) continue;
+      const field = (k) => ((info.match(new RegExp(`'${k}': <'([^']*)'>`)) || [])[1] || "").toLowerCase().replace(/\.desktop$/, "");
+      if (["resourceClass", "resourceName", "desktopFile"].some((k) => ids.includes(field(k)))) return true;
+    }
+  }
+  return false;
 }
 
 let seq = 0;
@@ -74,4 +100,4 @@ async function raise(app) {
   return !!m;
 }
 
-module.exports = { raise, matchers, _script: script };
+module.exports = { raise, isRunning, matchers, _script: script };

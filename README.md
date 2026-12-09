@@ -22,7 +22,7 @@ Launchers that take an app's icon by name often end up with a 32 or 48 px file s
 |---|---|
 | **App** | The app's icon, large and centred, with an optional name below. The border is in the icon's own colour. |
 | **Steam game** | The game's banner art fills the key with its logo on top, or its **box cover** if you choose it. |
-| **Press** | Starts the app. The key gives a little squish and a white spark runs round the border twice. A second press within 0.7 s is ignored, so one tap never opens two windows. |
+| **Press** | Starts the app, or **switches to it if it is already open** (KDE Plasma; see below). The key gives a little squish and a white spark runs round the border twice. A second press within 0.7 s is ignored, so one tap never opens two windows. |
 | **Can't start** | The key flashes red: the app's command failed, or the app has been uninstalled. An uninstalled app's key says **Not installed**. |
 
 The app is started the way your desktop menu would start it:
@@ -33,10 +33,13 @@ The app is started the way your desktop menu would start it:
 
 AppImage and Flatpak variables that OpenDeck itself may run with are removed first, so they can't break the app.
 
-**Bringing the window up (KDE Plasma).** On Wayland an app may not raise its own window unless it gets an activation token from the app that has focus, and OpenDeck runs in the background. Without help, an app that is already running in the tray or minimised (Discord, for example) would get the launch but stay hidden. After each launch the plugin therefore loads a short temporary KWin script:
-- It restores and focuses the app's existing window right away.
+**Switching to an open app (KDE Plasma).** Many apps open a new window on every launch: Chrome/Chromium web apps (PWAs such as YouTube Music), Firefox, file managers. So before launching, the plugin asks KWin whether a window of the app is already open, matching by desktop file, window class and so on. If one is open, the plugin brings that window up instead of starting another copy. To get a new window on every press, turn on **Start another copy instead of switching to it** under **Advanced**.
+
+On Wayland an app also may not raise its own window unless the app that has focus hands it an activation token, and OpenDeck runs in the background. So when the plugin does launch, it also loads a short temporary KWin script:
+- It restores and focuses the app's existing window right away. This covers single-instance apps such as Discord in the tray.
 - If a new window of the app opens within 1.5 s (a new Firefox window, a game), it focuses that one instead.
-On other desktops this step is skipped.
+
+On other desktops both steps are skipped and every press launches the app.
 
 ### Settings (property inspector)
 
@@ -44,7 +47,10 @@ On other desktops this step is skipped.
 - **Application**: every installed app with its icon. Search by name (local or English), description or keywords, and filter by **All / Apps / Games**. New apps show up the next time you open the settings.
 - **Game art** (Steam games only): **Banner + logo** or **Box cover**.
 - **Name**: show it on the key or not, and an optional custom name. Long names shrink to fit and end with "…" if they still don't fit.
-- **Advanced**: **extra arguments** added to the app's command (for example `--private-window`), and a **custom icon** (PNG, JPEG or SVG, up to 400 KB).
+- **Advanced**:
+  - **Extra arguments** added to the app's command (for example `--private-window`).
+  - **Start another copy instead of switching to it** (off by default).
+  - **Custom icon** (PNG, JPEG or SVG, up to 400 KB).
 
 ## Requirements
 

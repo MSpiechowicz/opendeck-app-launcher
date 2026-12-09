@@ -67,6 +67,9 @@
     <div class="lbl">Extra arguments</div>
     <input type="text" id="args" placeholder="e.g. --private-window" />
     <div class="hint">Added after the app's own command.</div>
+    <div class="lbl">When the app is already open</div>
+    <label class="check"><input type="checkbox" id="newInstance" /> Start another copy instead of switching to it</label>
+    <div class="hint">Off: the key brings up the open window (KDE Plasma). Turn on for a new window every press.</div>
     <div class="lbl">Custom icon</div>
     <div class="row">
       <input type="file" id="file" accept="image/png,image/jpeg,image/svg+xml" style="flex:1;min-width:0" />
@@ -79,7 +82,7 @@
 const $ = (id) => document.getElementById(id);
 let ws = null, uuid = "", action = "";
 let apps = [], tab = "all";
-let cfg = { app: "", showName: true, name: "", art: "banner", args: "", customIcon: "" };
+let cfg = { app: "", showName: true, name: "", art: "banner", args: "", customIcon: "", newInstance: false };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function sendToPlugin(payload) {
@@ -107,6 +110,7 @@ function show() {
   $("showName").checked = cfg.showName !== false;
   if (document.activeElement !== $("name")) $("name").value = cfg.name || "";
   if (document.activeElement !== $("args")) $("args").value = cfg.args || "";
+  $("newInstance").checked = !!cfg.newInstance;
   const a = apps.find((x) => x.id === cfg.app);
   $("gameBox").hidden = !(a && a.game);
   for (const b of $("art").children) b.classList.toggle("on", b.dataset.v === (cfg.art || "banner"));
@@ -136,6 +140,7 @@ $("art").addEventListener("click", (e) => {
 $("showName").addEventListener("change", () => { cfg.showName = $("showName").checked; push(); });
 $("name").addEventListener("input", () => { cfg.name = $("name").value; push(400); });
 $("args").addEventListener("input", () => { cfg.args = $("args").value; push(400); });
+$("newInstance").addEventListener("change", () => { cfg.newInstance = $("newInstance").checked; push(); });
 $("test").addEventListener("click", () => sendToPlugin({ type: "launch" }));
 $("clearIcon").addEventListener("click", () => { cfg.customIcon = ""; $("file").value = ""; $("warn").textContent = ""; push(0, { customIcon: "" }); });
 $("file").addEventListener("change", () => {
@@ -155,6 +160,7 @@ function apply(s) {
     art: s.art === "cover" ? "cover" : "banner",
     args: typeof s.args === "string" ? s.args : "",
     customIcon: typeof s.customIcon === "string" ? s.customIcon : "",
+    newInstance: s.newInstance === true,
   };
   show();
 }
